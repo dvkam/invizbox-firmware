@@ -49,6 +49,20 @@ the ovpn file/template in use for that protocol or server.
 
 ## Building an InvizBox 2 firmware
 
+This branch adds host-build compatibility patches to the pinned OpenWrt and
+packages feed. On Ubuntu releases where the default date and mkdir are from
+uutils, prefer the GNU versions for this build. Ubuntu packages them alongside
+the defaults as gnudate and gnumkdir in the gnu-coreutils package.
+
+If GNU date and mkdir are already the default, no additional PATH setup is
+needed. Otherwise create project-local aliases and prefix the build PATH:
+
+    mkdir -p ../gnu-build-tools
+    ln -sfn "$(command -v gnudate)" ../gnu-build-tools/date
+    ln -sfn "$(command -v gnumkdir)" ../gnu-build-tools/mkdir
+    PATH="$(realpath ../gnu-build-tools):$PATH" ./build.sh 2
+
+
 * Use a build environment in which you can already successfully build OpenWRT
 * Run `./build.sh 2`
 * Find the sysupgrade file in the `output` directory

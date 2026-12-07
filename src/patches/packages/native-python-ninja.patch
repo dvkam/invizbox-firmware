@@ -1,0 +1,26 @@
+diff --git a/devel/ninja/patches/100-use-shlex-quote.patch b/devel/ninja/patches/100-use-shlex-quote.patch
+new file mode 100644
+index 000000000..7e0626e0a
+--- /dev/null
++++ b/devel/ninja/patches/100-use-shlex-quote.patch
+@@ -0,0 +1,20 @@
++--- a/configure.py
+++++ b/configure.py
++@@ -23,7 +23,7 @@
++ 
++ from optparse import OptionParser
++ import os
++-import pipes
+++import shlex
++ import string
++ import subprocess
++ import sys
++@@ -264,7 +264,7 @@
++ env_keys = set(['CXX', 'AR', 'CFLAGS', 'CXXFLAGS', 'LDFLAGS'])
++ configure_env = dict((k, os.environ[k]) for k in os.environ if k in env_keys)
++ if configure_env:
++-    config_str = ' '.join([k + '=' + pipes.quote(configure_env[k])
+++    config_str = ' '.join([k + '=' + shlex.quote(configure_env[k])
++                            for k in configure_env])
++     n.variable('configure_env', config_str + '$ ')
++ n.newline()
