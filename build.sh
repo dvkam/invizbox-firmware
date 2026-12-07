@@ -36,7 +36,7 @@ cd openwrt
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 if [[ $platform == 2 ]]; then
-    apply_build_patch feeds/packages "$patch_root/packages/native-python-ninja.patch"
+    apply_build_patch feeds/packages "$patch_root/packages/native-host-tools.patch"
     apply_build_patch feeds/invizbox "$patch_root/invizbox/netwatch2-optional-updater.patch"
 fi
 cd -

@@ -24,3 +24,19 @@ index 000000000..7e0626e0a
 +                            for k in configure_env])
 +     n.variable('configure_env', config_str + '$ ')
 + n.newline()
+diff --git a/net/lighttpd/patches/100-compile-host-lemon-as-gnu17.patch b/net/lighttpd/patches/100-compile-host-lemon-as-gnu17.patch
+new file mode 100644
+index 000000000..df27822fb
+--- /dev/null
++++ b/net/lighttpd/patches/100-compile-host-lemon-as-gnu17.patch
+@@ -0,0 +1,10 @@
++--- a/src/meson.build
+++++ b/src/meson.build
++@@ -796,6 +796,7 @@
++ lemon = executable('lemon',
++ 	sources: 'lemon.c',
++ 	native: true,
+++	c_args: ['-std=gnu17'],
++ )
++ # generator doesn't handle additional "input dependencies" like lempar.c
++ # => use custom_target
