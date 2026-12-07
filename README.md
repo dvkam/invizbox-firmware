@@ -8,6 +8,12 @@ InvizBox original by changing "2" to "go" or "original" in the file paths.
 ## Before building
 
 ### VPN Settings
+
+Fresh InvizBox 2 installs start with VPN services and VPN Wi-Fi disabled.
+Connect to the wired LAN and open http://10.154.0.1 for setup. Add a Clear
+network for direct internet access or install working VPN settings before
+enabling a VPN network.
+
 * Edit the files in `src/files/2/etc/openvpn` so that they contain your own VPN configuration files
 The files that are already there contain more information to help you initially.
 

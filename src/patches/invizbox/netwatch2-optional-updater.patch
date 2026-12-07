@@ -1,0 +1,70 @@
+diff --git a/feed/netwatch2/lua/src/netwatch2.lua b/feed/netwatch2/lua/src/netwatch2.lua
+index 8c74b05..908fa57 100755
+--- a/feed/netwatch2/lua/src/netwatch2.lua
++++ b/feed/netwatch2/lua/src/netwatch2.lua
+@@ -10,7 +10,13 @@ local signal = require("posix.signal")
+ local string = require("string")
+ local uci_mod = require("uci")
+ local uci = uci_mod.cursor()
+-local update = require("update")
++local has_update, update = pcall(require, "update")
++if not has_update then
++    if not tostring(update):match("^module 'update' not found:") then
++        error(update, 0)
++    end
++    update = nil
++end
+ local utils = require("invizboxutils")
+ 
+ local netwatch2 = {}
+@@ -164,23 +170,25 @@ function netwatch2.deal_with_connectivity(loop_count)
+                 netwatch2.state = "no vpn"
+             end
+         end
+-        uci:load("vpn")
+-        uci:load("update")
+-        local current_vpn_sha = uci:get("update", "active", "current_vpn_sha") or ""
+-        if tor_up == nil then
+-            tor_up = utils.tor_is_up()
+-        end
+-        if uci:get("vpn", "active", "username") ~= nil and current_vpn_sha == "" and tor_up then
+-            utils.log("Running update to get the initial set of VPN configurations")
+-            if os.execute("lock -n /var/lock/update.lock") == 0 then
+-                pcall(update.load_configuration)
+-                local success, return_value = pcall(update.update_vpn)
+-                if success and return_value == true then
+-                    os.execute("kill -USR1 $(ps | grep [r]est_api | awk '{print $1}') 2>/dev/null")
+-                else
+-                    utils.log("Error updating VPN locations")
++        if update then
++            uci:load("vpn")
++            uci:load("update")
++            local current_vpn_sha = uci:get("update", "active", "current_vpn_sha") or ""
++            if tor_up == nil then
++                tor_up = utils.tor_is_up()
++            end
++            if uci:get("vpn", "active", "username") ~= nil and current_vpn_sha == "" and tor_up then
++                utils.log("Running update to get the initial set of VPN configurations")
++                if os.execute("lock -n /var/lock/update.lock") == 0 then
++                    pcall(update.load_configuration)
++                    local success, return_value = pcall(update.update_vpn)
++                    if success and return_value == true then
++                        os.execute("kill -USR1 $(ps | grep [r]est_api | awk '{print $1}') 2>/dev/null")
++                    else
++                        utils.log("Error updating VPN locations")
++                    end
++                    os.execute("lock -u /var/lock/update.lock")
+                 end
+-                os.execute("lock -u /var/lock/update.lock")
+             end
+         end
+     else
+@@ -247,7 +255,7 @@ function netwatch2.deal_with_swconfig(interface, port)
+ end
+ 
+ function netwatch2.deal_with_update()
+-    if not netwatch2.update_ready then
++    if update and not netwatch2.update_ready then
+         uci:load("update")
+         if uci:get("update", "version", "new_firmware") ~= nil then
+             netwatch2.update_ready = true
