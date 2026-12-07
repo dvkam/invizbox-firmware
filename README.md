@@ -54,13 +54,14 @@ packages feed. On Ubuntu releases where the default date and mkdir are from
 uutils, prefer the GNU versions for this build. Ubuntu packages them alongside
 the defaults as gnudate and gnumkdir in the gnu-coreutils package.
 
-If GNU date and mkdir are already the default, no additional PATH setup is
-needed. Otherwise create project-local aliases and prefix the build PATH:
+Use a Linux-only PATH under WSL so the image packager can invoke find safely.
+If GNU date and mkdir are already the default, omit the aliases and their
+PATH entry. Otherwise create project-local aliases and run the build:
 
     mkdir -p ../gnu-build-tools
     ln -sfn "$(command -v gnudate)" ../gnu-build-tools/date
     ln -sfn "$(command -v gnumkdir)" ../gnu-build-tools/mkdir
-    PATH="$(realpath ../gnu-build-tools):$PATH" ./build.sh 2
+    PATH="$(realpath ../gnu-build-tools):/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" ./build.sh 2
 
 
 * Use a build environment in which you can already successfully build OpenWRT
