@@ -1,0 +1,222 @@
+diff --git a/include/prereq-build.mk b/include/prereq-build.mk
+index d28432f726..0f1b34afb5 100644
+--- a/include/prereq-build.mk
++++ b/include/prereq-build.mk
+@@ -153,26 +153,22 @@ $(eval $(call SetupHostCommand,perl,Please install Perl 5.x, \
+ $(eval $(call CleanupPython2))
+ 
+ $(eval $(call SetupHostCommand,python,Please install Python >= 3.5, \
++	python3 -c 'import sys; sys.exit(not (sys.version_info.major == 3 and sys.version_info.minor >= 5))', \
+ 	python3.10 -V 2>&1 | grep 'Python 3', \
+ 	python3.9 -V 2>&1 | grep 'Python 3', \
+ 	python3.8 -V 2>&1 | grep 'Python 3', \
+ 	python3.7 -V 2>&1 | grep 'Python 3', \
+ 	python3.6 -V 2>&1 | grep 'Python 3', \
+-	python3.5 -V 2>&1 | grep 'Python 3', \
+-	python3 -V 2>&1 | grep -E 'Python 3\.([5-9]|10)\.?'))
++	python3.5 -V 2>&1 | grep 'Python 3'))
+ 
+ $(eval $(call SetupHostCommand,python3,Please install Python >= 3.5, \
++	python3 -c 'import sys; sys.exit(not (sys.version_info.major == 3 and sys.version_info.minor >= 5))', \
+ 	python3.10 -V 2>&1 | grep 'Python 3', \
+ 	python3.9 -V 2>&1 | grep 'Python 3', \
+ 	python3.8 -V 2>&1 | grep 'Python 3', \
+ 	python3.7 -V 2>&1 | grep 'Python 3', \
+ 	python3.6 -V 2>&1 | grep 'Python 3', \
+-	python3.5 -V 2>&1 | grep 'Python 3', \
+-	python3 -V 2>&1 | grep -E 'Python 3\.([5-9]|10)\.?'))
+-
+-$(eval $(call TestHostCommand,python3-distutils, \
+-	Please install the Python3 distutils module, \
+-	$(STAGING_DIR_HOST)/bin/python3 -c 'import distutils'))
++	python3.5 -V 2>&1 | grep 'Python 3'))
+ 
+ $(eval $(call SetupHostCommand,git,Please install Git (git-core) >= 1.7.12.2, \
+ 	git --exec-path | xargs -I % -- grep -q -- --recursive %/git-submodule))
+diff --git a/package/libs/gettext-full/Makefile b/package/libs/gettext-full/Makefile
+index 2e65571701..a61ff346ef 100644
+--- a/package/libs/gettext-full/Makefile
++++ b/package/libs/gettext-full/Makefile
+@@ -78,7 +78,8 @@ HOST_CONFIGURE_VARS += \
+ 	am_cv_func_iconv=no \
+ 	ac_cv_header_iconv_h=no \
+ 
+-HOST_CFLAGS += $(HOST_FPIC)
++# The bundled gnulib uses pre-C23 function declarations.
++HOST_CFLAGS += $(HOST_FPIC) -std=gnu17
+ 
+ define Build/InstallDev
+ 	$(INSTALL_DIR) $(1)/usr/lib/libintl-full/include
+diff --git a/package/utils/jsonfilter/patches/100-compile-host-lemon-as-gnu17.patch b/package/utils/jsonfilter/patches/100-compile-host-lemon-as-gnu17.patch
+new file mode 100644
+index 0000000000..ecb2f40829
+--- /dev/null
++++ b/package/utils/jsonfilter/patches/100-compile-host-lemon-as-gnu17.patch
+@@ -0,0 +1,11 @@
++--- a/CMakeLists.txt
+++++ b/CMakeLists.txt
++@@ -23,7 +23,7 @@
++ ADD_CUSTOM_COMMAND(
++   OUTPUT contrib/lemon
++   DEPENDS contrib/lemon.c contrib/lempar.c
++-  COMMAND gcc -o contrib/lemon contrib/lemon.c
+++  COMMAND gcc -std=gnu17 -o contrib/lemon contrib/lemon.c
++   COMMENT "Generating lemon parser generator"
++ )
++ 
+diff --git a/toolchain/gdb/Makefile b/toolchain/gdb/Makefile
+index 05e3c7de3c..e43bed106d 100644
+--- a/toolchain/gdb/Makefile
++++ b/toolchain/gdb/Makefile
+@@ -21,6 +21,9 @@ HOST_BUILD_PARALLEL:=1
+ 
+ include $(INCLUDE_DIR)/toolchain-build.mk
+ 
++# GDB 10.1 bundles Readline written before C23 prototype rules.
++HOST_CFLAGS += -std=gnu17
++
+ HOST_CONFIGURE_VARS += \
+ 	acx_cv_cc_gcc_supports_ada=false \
+ 	gdb_cv_func_sigsetjmp=yes
+diff --git a/tools/bison/Makefile b/tools/bison/Makefile
+index 8f3043fcb8..335a00bfa2 100644
+--- a/tools/bison/Makefile
++++ b/tools/bison/Makefile
+@@ -17,6 +17,9 @@ HOST_BUILD_PARALLEL:=1
+ 
+ include $(INCLUDE_DIR)/host-build.mk
+ 
++# The bundled gnulib headers predate GCC's default C23 mode.
++HOST_CFLAGS += -std=gnu17
++
+ HOST_CONFIGURE_ARGS += --enable-threads=posix --disable-nls
+ 
+ define Host/Clean
+diff --git a/tools/e2fsprogs/Makefile b/tools/e2fsprogs/Makefile
+index d7c994c338..fc2a608fb3 100644
+--- a/tools/e2fsprogs/Makefile
++++ b/tools/e2fsprogs/Makefile
+@@ -23,7 +23,8 @@ include $(INCLUDE_DIR)/host-build.mk
+ ifneq ($(shell $(HOSTCC) --version | grep clang),)
+   HOST_CFLAGS += -D__GNUC_PREREQ\(...\)=0 -Dloff_t=off_t
+ endif
+-HOST_CFLAGS += $(FPIC)
++# The bundled tdb declares bool before it became a C23 keyword.
++HOST_CFLAGS += $(FPIC) -std=gnu17
+ 
+ HOST_CONFIGURE_ARGS += \
+ 	--disable-elf-shlibs \
+diff --git a/tools/gmp/Makefile b/tools/gmp/Makefile
+index 967cf6817b..fa1864cc68 100644
+--- a/tools/gmp/Makefile
++++ b/tools/gmp/Makefile
+@@ -19,6 +19,9 @@ HOST_BUILD_PARALLEL:=1
+ 
+ include $(INCLUDE_DIR)/host-build.mk
+ 
++# The bundled configure probes use pre-C23 function declarations.
++HOST_CFLAGS += -std=gnu17
++
+ unexport CFLAGS
+ 
+ HOST_CONFIGURE_ARGS += \
+diff --git a/tools/m4/Makefile b/tools/m4/Makefile
+index 0a358c35f1..1bcc49d9db 100644
+--- a/tools/m4/Makefile
++++ b/tools/m4/Makefile
+@@ -19,6 +19,9 @@ HOST_BUILD_PARALLEL:=1
+ 
+ include $(INCLUDE_DIR)/host-build.mk
+ 
++# The bundled source predates GCC's default C23 mode.
++HOST_CFLAGS += -std=gnu17
++
+ HOST_CONFIGURE_VARS += gl_cv_func_strstr_linear=no
+ 
+ define Host/Clean
+diff --git a/tools/squashfskit4/patches/0011-fix-signal-handler-prototype.patch b/tools/squashfskit4/patches/0011-fix-signal-handler-prototype.patch
+new file mode 100644
+index 0000000000..093430978e
+--- /dev/null
++++ b/tools/squashfskit4/patches/0011-fix-signal-handler-prototype.patch
+@@ -0,0 +1,66 @@
++--- a/squashfs-tools/mksquashfs.c
+++++ b/squashfs-tools/mksquashfs.c
++@@ -415,8 +415,9 @@
++ }
++ 
++ 
++-void sighandler()
++-{
+++void sighandler(int signal_number)
+++{
+++	(void)signal_number;
++ 	EXIT_MKSQUASHFS();
++ }
++ 
++--- a/squashfs-tools/progressbar.c
+++++ b/squashfs-tools/progressbar.c
++@@ -52,8 +52,9 @@
++ pthread_mutex_t progress_mutex = PTHREAD_MUTEX_INITIALIZER;
++ 
++ 
++-static void sigwinch_handler()
++-{
+++static void sigwinch_handler(int signal_number)
+++{
+++	(void)signal_number;
++ 	struct winsize winsize;
++ 
++ 	if(ioctl(1, TIOCGWINSZ, &winsize) == -1) {
++@@ -66,8 +67,9 @@
++ }
++ 
++ 
++-static void sigalrm_handler()
++-{
+++static void sigalrm_handler(int signal_number)
+++{
+++	(void)signal_number;
++ 	rotate = (rotate + 1) % 4;
++ }
++ 
++--- a/squashfs-tools/unsquashfs.c
+++++ b/squashfs-tools/unsquashfs.c
++@@ -136,8 +136,9 @@
++ }
++ 
++ 
++-void sigwinch_handler()
++-{
+++void sigwinch_handler(int signal_number)
+++{
+++	(void)signal_number;
++ 	struct winsize winsize;
++ 
++ 	if(ioctl(1, TIOCGWINSZ, &winsize) == -1) {
++@@ -150,8 +151,9 @@
++ }
++ 
++ 
++-void sigalrm_handler()
++-{
+++void sigalrm_handler(int signal_number)
+++{
+++	(void)signal_number;
++ 	rotate = (rotate + 1) % 4;
++ }
++ 
+diff --git a/tools/xxd/Makefile b/tools/xxd/Makefile
+index c3cc6863cc..ed9a55b68d 100644
+--- a/tools/xxd/Makefile
++++ b/tools/xxd/Makefile
+@@ -11,6 +11,9 @@ PKG_CPE_ID:=cpe:/a:vim:vim
+ 
+ include $(INCLUDE_DIR)/host-build.mk
+ 
++# The bundled source predates GCC's default C23 mode.
++HOST_CFLAGS += -std=gnu17
++
+ define Host/Install
+ 	$(INSTALL_DIR) $(STAGING_DIR_HOST)/bin
+ 	$(INSTALL_BIN) $(HOST_BUILD_DIR)/xxd $(STAGING_DIR_HOST)/bin/
