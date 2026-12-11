@@ -8,12 +8,14 @@ import re
 import subprocess
 import tempfile
 from datetime import datetime
+from time import time
 from pathlib import Path
 
-VERSION = "v5.0.0"
 BUILD_WORKFLOW = ".github/workflows/v5-build.yml"
 BOARD = "invizbox,invizbox-2"
-QUALIFICATION = Path("release/v5.0.0-qualification.json")
+STABLE_INDEX = "invizbox-2-stable.json"
+UPGRADE_ABI = "invizbox-2-emmc-v1"
+IMAGE_MAX = 256 * 1024 * 1024
 
 
 def read_json(path):
@@ -43,15 +45,15 @@ def verify_run(run, repository, default_branch, run_id, channel):
     require(run.get("event") in allowed_events, "Build event cannot publish to this channel.")
 
 
-def release_tag(run, channel, rc_number):
+def release_tag(run, channel, rc_number, version):
     if channel == "nightly":
         day = datetime.fromisoformat(run["created_at"]).strftime("%Y%m%d")
-        return f"{VERSION}-nightly.{day}.{run['id']}"
+        return f"{version}-nightly.{day}.{run['id']}"
     if channel == "rc":
         require(re.fullmatch(r"[1-9][0-9]*", rc_number), "Use a positive RC number.")
-        return f"{VERSION}-rc.{rc_number}"
+        return f"{version}-rc.{rc_number}"
     require(channel == "stable", "Unknown release channel.")
-    return VERSION
+    return version
 
 
 def verify_artifact(artifact, commit):
@@ -59,11 +61,10 @@ def verify_artifact(artifact, commit):
     require(details.get("commit") == commit, "Artifact commit differs from the build run.")
     require(details.get("off_device") is True, "Off-device checks did not pass.")
     image = details.get("image", "")
-    require(
-        re.fullmatch(r"InvizBox-2-v5\.0\.0-[A-Za-z0-9._-]+-sysupgrade\.bin", image),
-        "The artifact does not name an InvizBox 2 v5 sysupgrade image.",
-    )
+    match = re.fullmatch(r"InvizBox-2-(v5(?:\.(?:0|[1-9][0-9]{0,5})){2})-[A-Za-z0-9._-]+-sysupgrade\.bin", image)
+    require(match, "The artifact does not name an InvizBox 2 v5 sysupgrade image.")
     path = artifact / image
+    require(1 <= path.stat().st_size <= IMAGE_MAX, "Image size exceeds the updater limit.")
     with path.open("rb") as file:
         header = file.read(4)
         require(header, "Firmware image is empty.")
@@ -82,7 +83,7 @@ def verify_artifact(artifact, commit):
         key = "new_supported_devices"
     devices = metadata.get(key)
     require(isinstance(devices, list) and BOARD in devices, "Image metadata does not support InvizBox 2.")
-    return image, digest
+    return image, digest, match[1]
 
 
 def verify_hardware(qualification, commit, digest):
@@ -110,10 +111,18 @@ def main():
     if args.step == "run":
         return
 
-    tag = release_tag(run, channel, os.environ.get("RC_NUMBER", ""))
-    image, digest = verify_artifact(args.artifact, run["head_sha"])
+    image, digest, version = verify_artifact(args.artifact, run["head_sha"])
+    tag = release_tag(run, channel, os.environ.get("RC_NUMBER", ""), version)
     if channel == "stable":
-        verify_hardware(read_json(QUALIFICATION), run["head_sha"], digest)
+        qualification = Path("release") / f"{tag}-qualification.json"
+        verify_hardware(read_json(qualification), run["head_sha"], digest)
+        index = {"schema": 1, "board": BOARD, "abi": UPGRADE_ABI, "channel": "stable",
+                 "version": tag, "image": image, "sha256": digest,
+                 "bytes": (args.artifact / image).stat().st_size,
+                 "expires": int(time()) + 60 * 86400}
+        (args.artifact / STABLE_INDEX).write_text(
+            json.dumps(index, sort_keys=True) + "\n", encoding="utf-8"
+        )
 
     (args.artifact / "SHA256SUMS").write_text(f"{digest}  {image}\n", encoding="utf-8")
     outputs = {"tag": tag, "commit": run["head_sha"], "image": image,
