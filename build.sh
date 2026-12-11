@@ -22,6 +22,12 @@ cp src/feeds.conf openwrt/
 cd openwrt
 ./scripts/feeds update -a
 ./scripts/feeds install -a
+if [[ ${platform} == "2" ]]; then
+    netwatch_patch="$PWD/../src/patches/invizbox/netwatch2-optional-updater.patch"
+    if ! git -C feeds/invizbox apply --reverse --check "$netwatch_patch" 2>/dev/null; then
+        git -C feeds/invizbox apply "$netwatch_patch"
+    fi
+fi
 cd -
 
 rm -rf openwrt/files/*
