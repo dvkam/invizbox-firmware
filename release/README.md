@@ -15,3 +15,14 @@ The image filename must start with InvizBox-2-v5.0.0- and end with -sysupgrade.b
 - Run it manually with channel stable after hardware upgrade and recovery tests on the exact candidate image. Commit release/v5.0.0-qualification.json to the default branch with commit and sha256 matching the tested image, hardware_upgrade and recovery set to true, and an HTTPS test record URL in evidence. Select the same build run ID to publish v5.0.0 as Latest.
 
 The workflow rejects failed builds, pull-request builds, and duplicate tags. Keep the candidate artifact available until its hardware tests are complete.
+
+## Signed stable updates
+
+Provision the release public key in the device image and add its matching
+usign private key as the INVIZBOX_STABLE_SIGNING_KEY repository secret.
+Stable publishing stops if the signing key is missing.
+
+The stable release attaches invizbox-2-stable.json and its signature after
+the off-device and hardware gates pass. The index names the exact image and
+SHA-256 and expires after 60 days. Nightly and RC releases use their existing
+prerelease path. The current workflow targets v5.0.0.

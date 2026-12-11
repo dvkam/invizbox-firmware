@@ -8,11 +8,14 @@ import re
 import subprocess
 import tempfile
 from datetime import datetime
+from time import time
 from pathlib import Path
 
 VERSION = "v5.0.0"
 BUILD_WORKFLOW = ".github/workflows/v5-build.yml"
 BOARD = "invizbox,invizbox-2"
+STABLE_INDEX = "invizbox-2-stable.json"
+UPGRADE_ABI = "invizbox-2-emmc-v1"
 QUALIFICATION = Path("release/v5.0.0-qualification.json")
 
 
@@ -114,6 +117,13 @@ def main():
     image, digest = verify_artifact(args.artifact, run["head_sha"])
     if channel == "stable":
         verify_hardware(read_json(QUALIFICATION), run["head_sha"], digest)
+        index = {"schema": 1, "board": BOARD, "abi": UPGRADE_ABI, "channel": "stable",
+                 "version": tag, "image": image, "sha256": digest,
+                 "bytes": (args.artifact / image).stat().st_size,
+                 "expires": int(time()) + 60 * 86400}
+        (args.artifact / STABLE_INDEX).write_text(
+            json.dumps(index, sort_keys=True) + "\n", encoding="utf-8"
+        )
 
     (args.artifact / "SHA256SUMS").write_text(f"{digest}  {image}\n", encoding="utf-8")
     outputs = {"tag": tag, "commit": run["head_sha"], "image": image,

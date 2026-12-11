@@ -74,6 +74,34 @@ jobs:
           gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" \
             --name invizbox-2-v5-release --dir "$RUNNER_TEMP/v5-artifact"
           python3 release/verify-v5.py artifact "$RUNNER_TEMP/v5-run.json" "$RUNNER_TEMP/v5-artifact"
+      - name: Prepare the stable release signer
+        if: env.CHANNEL == 'stable'
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          archive=usign-2025.10.03~c4c72b1b.tar.zst
+          curl --fail --location --silent --show-error --retry 3 "https://sources.openwrt.org/$archive" -o "$archive"
+          printf '%s  %s\n' 889e58b295505bdde749ec260414fd24411ce2437e5049a7d5cf4e410e8cbe9d "$archive" | sha256sum -c
+          tar --zstd -xf "$archive"
+          cmake -S usign-2025.10.03~c4c72b1b -B "$RUNNER_TEMP/usign-build" -DUSE_LIBUBOX=OFF
+          cmake --build "$RUNNER_TEMP/usign-build"
+      - name: Sign the verified stable release index
+        if: env.CHANNEL == 'stable'
+        env:
+          INVIZBOX_STABLE_SIGNING_KEY: ${{ secrets.INVIZBOX_STABLE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$INVIZBOX_STABLE_SIGNING_KEY" ]]; then
+            echo "Configure the stable release signing key before publishing."
+            exit 1
+          fi
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/invizbox-key.XXXXXX")
+          trap 'rm -- "$key"' EXIT
+          printf '%s\n' "$INVIZBOX_STABLE_SIGNING_KEY" > "$key"
+          unset INVIZBOX_STABLE_SIGNING_KEY
+          index="$RUNNER_TEMP/v5-artifact/invizbox-2-stable.json"
+          "$RUNNER_TEMP/usign-build/usign" -S -s "$key" -m "$index" -x "$index.sig"
       - name: Publish the verified image
         env:
           TAG: ${{ steps.release.outputs.tag }}
@@ -88,12 +116,15 @@ jobs:
             echo "Tag $TAG already exists."
             exit 1
           fi
+          dir="$RUNNER_TEMP/v5-artifact"
+          assets=("$dir/$IMAGE" "$dir/SHA256SUMS" "$dir/build.json")
           flags=(--latest)
           if [[ "$PRERELEASE" == true ]]; then
             flags=(--prerelease --latest=false)
+          else
+            assets+=("$dir/invizbox-2-stable.json" "$dir/invizbox-2-stable.json.sig")
           fi
-          dir="$RUNNER_TEMP/v5-artifact"
-          gh release create "$TAG" "$dir/$IMAGE" "$dir/SHA256SUMS" "$dir/build.json" \
+          gh release create "$TAG" "${assets[@]}" \
             --repo "$GITHUB_REPOSITORY" --target "$COMMIT" --title "InvizBox 2 $TAG" \
             --notes "Build evidence https://github.com/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" \
             "${flags[@]}"
