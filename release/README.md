@@ -1,0 +1,17 @@
+# InvizBox 2 v5 releases
+
+This workflow publishes images from the InvizBox 2 v5 build. The build workflow and flashable v5 image are still pending. The OpenWrt board port currently targets a RAM-only image.
+
+## Build handoff
+
+The build workflow must be named Build InvizBox 2 v5 and live at .github/workflows/v5-build.yml. Run it on the default branch. After the off-device checks pass, upload an Actions artifact named invizbox-2-v5-release with the sysupgrade image and build.json.
+
+The image filename must start with InvizBox-2-v5.0.0- and end with -sysupgrade.bin. build.json contains the full Git commit in commit, the filename in image, its SHA-256 in sha256, and the boolean off_device set to true only after the checks pass. The release workflow checks all four fields, verifies the OpenWrt image metadata names the InvizBox 2, and generates SHA256SUMS. A RAM-only FIT image cannot enter any channel.
+
+## Release channels
+
+- Scheduled builds publish prereleases named v5.0.0-nightly.YYYYMMDD.RUN. Use the UTC build date and Actions run ID. Set the repository variable ENABLE_V5_NIGHTLIES to true after wiring up the v5 build.
+- Run the release workflow manually with channel rc, a successful build run ID, and a positive RC number. Use 1 for v5.0.0-rc.1. GitHub marks it as a prerelease.
+- Run it manually with channel stable after hardware upgrade and recovery tests on the exact candidate image. Commit release/v5.0.0-qualification.json to the default branch with commit and sha256 matching the tested image, hardware_upgrade and recovery set to true, and an HTTPS test record URL in evidence. Select the same build run ID to publish v5.0.0 as Latest.
+
+The workflow rejects failed builds, pull-request builds, and duplicate tags. Keep the candidate artifact available until its hardware tests are complete.
