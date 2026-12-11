@@ -1,0 +1,99 @@
+name: Publish InvizBox 2 v5
+
+on:
+  workflow_run:
+    workflows: ["Build InvizBox 2 v5"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel
+        required: true
+        type: choice
+        options: [rc, stable]
+      build_run:
+        description: Successful v5 build run ID on the default branch
+        required: true
+        type: string
+      rc_number:
+        description: RC number for the rc channel
+        type: string
+        default: "1"
+
+permissions: {}
+
+concurrency:
+  group: invizbox-2-v5-release
+  queue: max
+
+jobs:
+  publish:
+    if: >-
+      github.ref_name == github.event.repository.default_branch &&
+      (github.event_name == 'workflow_dispatch' ||
+        (vars.ENABLE_V5_NIGHTLIES == 'true' &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event == 'schedule' &&
+          github.event.workflow_run.head_repository.full_name == github.repository &&
+          github.event.workflow_run.head_branch == github.event.repository.default_branch))
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_RUN: ${{ github.event.workflow_run.id || inputs.build_run }}
+      CHANNEL: ${{ inputs.channel || 'nightly' }}
+      RC_NUMBER: ${{ inputs.rc_number }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Verify the build run
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_RUN" =~ ^[1-9][0-9]*$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" > "$RUNNER_TEMP/v5-run.json"
+          python3 release/verify-v5.py run "$RUNNER_TEMP/v5-run.json"
+      - name: Build the OpenWrt metadata verifier
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          archive=fwtool-2025.10.03~04cd252e.tar.zst
+          curl --fail --location --silent --show-error --retry 3 "https://sources.openwrt.org/$archive" -o "$archive"
+          printf '%s  %s\n' d0c72a6326aa5a5ee8360b0727075643aec63febc4849ab8f13aed315115d7ab "$archive" | sha256sum -c
+          tar --zstd -xf "$archive"
+          mkdir -p "$RUNNER_TEMP/v5-bin"
+          cc -std=gnu99 -O2 fwtool-2025.10.03~04cd252e/fwtool.c -o "$RUNNER_TEMP/v5-bin/fwtool"
+          echo "$RUNNER_TEMP/v5-bin" >> "$GITHUB_PATH"
+      - name: Check image and release eligibility
+        id: release
+        run: |
+          set -euo pipefail
+          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" \
+            --name invizbox-2-v5-release --dir "$RUNNER_TEMP/v5-artifact"
+          python3 release/verify-v5.py artifact "$RUNNER_TEMP/v5-run.json" "$RUNNER_TEMP/v5-artifact"
+      - name: Publish the verified image
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          COMMIT: ${{ steps.release.outputs.commit }}
+          IMAGE: ${{ steps.release.outputs.image }}
+          PRERELEASE: ${{ steps.release.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          existing=$(git -c credential.helper= -c 'credential.https://github.com.helper=!gh auth git-credential' \
+            ls-remote origin "refs/tags/$TAG")
+          if [[ -n "$existing" ]]; then
+            echo "Tag $TAG already exists."
+            exit 1
+          fi
+          flags=(--latest)
+          if [[ "$PRERELEASE" == true ]]; then
+            flags=(--prerelease --latest=false)
+          fi
+          dir="$RUNNER_TEMP/v5-artifact"
+          gh release create "$TAG" "$dir/$IMAGE" "$dir/SHA256SUMS" "$dir/build.json" \
+            --repo "$GITHUB_REPOSITORY" --target "$COMMIT" --title "InvizBox 2 $TAG" \
+            --notes "Build evidence https://github.com/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" \
+            "${flags[@]}"
