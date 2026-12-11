@@ -20,8 +20,8 @@ apply_build_patch() {
     local checkout=$1
     local patch=$2
 
-    if ! git -C "$checkout" apply --reverse --check "$patch" 2>/dev/null; then
-        git -C "$checkout" apply "$patch"
+    if ! git -C "$checkout" apply --index --reverse --check "$patch" 2>/dev/null; then
+        git -C "$checkout" apply --index "$patch"
     fi
 }
 

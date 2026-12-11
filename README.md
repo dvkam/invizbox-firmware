@@ -54,19 +54,20 @@ packages feed. On Ubuntu releases where the default date and mkdir are from
 uutils, prefer the GNU versions for this build. Ubuntu packages them alongside
 the defaults as gnudate and gnumkdir in the gnu-coreutils package.
 
-Use a Linux-only PATH under WSL so the image packager can invoke find safely.
-If GNU date and mkdir are already the default, omit the aliases and their
-PATH entry. Otherwise create project-local aliases and run the build:
+Use a Linux-only PATH under WSL so the image packager can invoke find.
+Set it in the build shell before running the build:
+
+    export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+If date and mkdir resolve to the uutils tools, install gnu-coreutils and
+put project-local aliases ahead of them:
 
     mkdir -p ../gnu-build-tools
     ln -sfn "$(command -v gnudate)" ../gnu-build-tools/date
     ln -sfn "$(command -v gnumkdir)" ../gnu-build-tools/mkdir
-    PATH="$(realpath ../gnu-build-tools):/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" ./build.sh 2
+    export PATH="$(realpath ../gnu-build-tools):$PATH"
 
-
-* Use a build environment in which you can already successfully build OpenWRT
-* Run `./build.sh 2`
-* Find the sysupgrade file in the `output` directory
+Run ./build.sh 2 and find the sysupgrade file in the output directory.
 
 The build.sh script will create an `openwrt` directory and build your firmware there using the `src/.config.2` and 
 `src/feeds.conf` files.
