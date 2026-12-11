@@ -41,7 +41,6 @@ jobs:
       actions: read
       contents: write
     env:
-      GH_TOKEN: ${{ github.token }}
       BUILD_RUN: ${{ github.event.workflow_run.id || inputs.build_run }}
       CHANNEL: ${{ inputs.channel || 'nightly' }}
       RC_NUMBER: ${{ inputs.rc_number }}
@@ -51,6 +50,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify the build run
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           [[ "$BUILD_RUN" =~ ^[1-9][0-9]*$ ]]
@@ -69,6 +70,8 @@ jobs:
           echo "$RUNNER_TEMP/v5-bin" >> "$GITHUB_PATH"
       - name: Check image and release eligibility
         id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" \
@@ -89,21 +92,26 @@ jobs:
         if: env.CHANNEL == 'stable'
         env:
           INVIZBOX_STABLE_SIGNING_KEY: ${{ secrets.INVIZBOX_STABLE_SIGNING_KEY }}
+          INVIZBOX_STABLE_SIGNING_PUBLIC_KEY: ${{ vars.INVIZBOX_STABLE_SIGNING_PUBLIC_KEY }}
         run: |
           set -euo pipefail
-          if [[ -z "$INVIZBOX_STABLE_SIGNING_KEY" ]]; then
-            echo "Configure the stable release signing key before publishing."
+          if [[ -z "$INVIZBOX_STABLE_SIGNING_KEY" || -z "$INVIZBOX_STABLE_SIGNING_PUBLIC_KEY" ]]; then
+            echo "Configure the stable release key and the device trust key before publishing."
             exit 1
           fi
           umask 077
           key=$(mktemp "$RUNNER_TEMP/invizbox-key.XXXXXX")
-          trap 'rm -- "$key"' EXIT
+          public=$(mktemp "$RUNNER_TEMP/invizbox-public.XXXXXX")
+          trap 'rm -- "$key" "$public"' EXIT
           printf '%s\n' "$INVIZBOX_STABLE_SIGNING_KEY" > "$key"
+          printf '%s\n' "$INVIZBOX_STABLE_SIGNING_PUBLIC_KEY" > "$public"
           unset INVIZBOX_STABLE_SIGNING_KEY
           index="$RUNNER_TEMP/v5-artifact/invizbox-2-stable.json"
           "$RUNNER_TEMP/usign-build/usign" -S -s "$key" -m "$index" -x "$index.sig"
+          "$RUNNER_TEMP/usign-build/usign" -V -p "$public" -m "$index" -x "$index.sig"
       - name: Publish the verified image
         env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.release.outputs.tag }}
           COMMIT: ${{ steps.release.outputs.commit }}
           IMAGE: ${{ steps.release.outputs.image }}
